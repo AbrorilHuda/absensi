@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Absensi Ainul Huda</string>
+    <string name="title_activity_main">Absensi Ainul Huda</string>
+    <string name="package_name">id.ponpes.ainulhuda.absensi</string>
+    <string name="custom_url_scheme">id.ponpes.ainulhuda.absensi</string>
+</resources>
