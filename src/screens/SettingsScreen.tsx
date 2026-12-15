@@ -46,6 +46,7 @@ export function SettingsScreen({
   const today = todayWIB();
   const [schoolName, setSchoolName] = useState(settings.school_name);
   const [lateAfter, setLateAfter] = useState(settings.late_after);
+  const [checkoutTime, setCheckoutTime] = useState(settings.checkout_time || '14:00');
   const [toast, setToast] = useState('');
 
   // Generate 1 Month School Days Sheet (default: Libur Jum'at = 5)
@@ -56,6 +57,7 @@ export function SettingsScreen({
   const [genError, setGenError] = useState('');
 
   const [lateHour, lateMinute] = (lateAfter || '07:00').split(':');
+  const [checkoutHour, checkoutMinute] = (checkoutTime || '14:00').split(':');
 
   // Add Single Day / Holiday Sheet
   const [addDayOpen, setAddDayOpen] = useState(false);
@@ -84,6 +86,7 @@ export function SettingsScreen({
       ...settings,
       school_name: schoolName.trim() || settings.school_name,
       late_after: lateAfter,
+      checkout_time: checkoutTime,
     });
     showToast('Pengaturan sekolah tersimpan ke Supabase.');
   }
@@ -204,6 +207,41 @@ export function SettingsScreen({
                   aria-label="Menit batas terlambat"
                   value={lateMinute ?? '00'}
                   onChange={(e) => setLateAfter(`${lateHour ?? '07'}:${e.target.value}`)}
+                  className="h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-center text-sm font-extrabold text-slate-900 tabular-nums outline-none focus:border-blue-600"
+                >
+                  {Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0')).map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+                <span className="flex h-11 items-center rounded-xl bg-slate-100 px-3.5 text-xs font-extrabold text-slate-700">
+                  WIB
+                </span>
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-600">
+                Jam Pulang — Format 24 Jam (lewat jam ini belum scan = Alpha)
+              </label>
+              <div className="flex items-center gap-2">
+                <select
+                  aria-label="Jam pulang (24 jam)"
+                  value={checkoutHour ?? '14'}
+                  onChange={(e) => setCheckoutTime(`${e.target.value}:${checkoutMinute ?? '00'}`)}
+                  className="h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-center text-sm font-extrabold text-slate-900 tabular-nums outline-none focus:border-blue-600"
+                >
+                  {Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0')).map((h) => (
+                    <option key={h} value={h}>
+                      {h}
+                    </option>
+                  ))}
+                </select>
+                <span className="font-display text-lg font-extrabold text-slate-500">:</span>
+                <select
+                  aria-label="Menit jam pulang"
+                  value={checkoutMinute ?? '00'}
+                  onChange={(e) => setCheckoutTime(`${checkoutHour ?? '14'}:${e.target.value}`)}
                   className="h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-center text-sm font-extrabold text-slate-900 tabular-nums outline-none focus:border-blue-600"
                 >
                   {Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0')).map((m) => (

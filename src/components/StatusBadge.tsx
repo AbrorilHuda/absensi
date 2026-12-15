@@ -39,6 +39,13 @@ const STATUS_STYLES: Record<
     dot: 'bg-slate-400',
     border: 'border-slate-200',
   },
+  alpha: {
+    label: 'Alpha',
+    bg: 'bg-red-50',
+    text: 'text-red-800',
+    dot: 'bg-red-600',
+    border: 'border-red-200',
+  },
 };
 
 export function StatusBadge({

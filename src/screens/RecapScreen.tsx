@@ -9,6 +9,7 @@ import {
   Edit3,
   FileSpreadsheet,
   FileText,
+  Loader2,
   Printer,
   RefreshCw,
   Search,
@@ -20,13 +21,15 @@ import {
   TopAttentionChart,
 } from '../components/RecapCharts';
 import { StatusBadge } from '../components/StatusBadge';
-import { formatTimeWIB, todayWIB } from '../utils/time';
+import { formatTimeWIB, isPastCheckoutWIB, todayWIB } from '../utils/time';
 import {
   exportDailyExcel,
   exportPeriodExcel,
   getStatusPembinaan,
   type ClassSummaryRow,
 } from '../utils/exportRecap';
+import { exportTextFile } from '../utils/nativeExport';
+import { generateRecapPdf } from '../utils/pdfGenerator';
 import type {
   AttendanceRecord,
   AttendanceStatus,
@@ -37,6 +40,7 @@ import type {
 
 interface RecapScreenProps {
   schoolName: string;
+  checkoutTime: string;
   students: Student[];
   selectedDate: string;
   onChangeDate: (dateIso: string) => void;
@@ -95,6 +99,7 @@ function formatMonthLabel(year: number, monthIndex0: number): string {
 
 export function RecapScreen({
   schoolName,
+  checkoutTime,
   students,
   selectedDate,
   onChangeDate,
@@ -108,6 +113,10 @@ export function RecapScreen({
   onCorrectAttendance,
 }: RecapScreenProps) {
   const today = todayWIB();
+  const isDailyAlphaActive =
+    selectedDate < today || (selectedDate === today && isPastCheckoutWIB(checkoutTime));
+  const missingDailyStatus: 'alpha' | 'belum' = isDailyAlphaActive ? 'alpha' : 'belum';
+  const missingDailyLabel = isDailyAlphaActive ? 'Alpha' : 'Belum';
   const [mode, setMode] = useState<'harian' | 'bulanan'>('harian');
   const [selectedClass, setSelectedClass] = useState('Semua');
   const [statusFilter, setStatusFilter] = useState<'all' | DailyStatus>('all');
@@ -121,6 +130,7 @@ export function RecapScreen({
 
   // Sheets & toast
   const [exportSheetOpen, setExportSheetOpen] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [editStatus, setEditStatus] = useState<AttendanceStatus>('izin');
   const [editNote, setEditNote] = useState('');
@@ -268,10 +278,10 @@ export function RecapScreen({
   const dailyList = useMemo(() => {
     return classFilteredStudents.filter((s) => {
       if (statusFilter === 'all') return true;
-      const st: DailyStatus = attMap.get(s.id)?.status ?? 'belum';
+      const st: DailyStatus = attMap.get(s.id)?.status ?? missingDailyStatus;
       return st === statusFilter;
     });
-  }, [classFilteredStudents, statusFilter, attMap]);
+  }, [classFilteredStudents, statusFilter, attMap, missingDailyStatus]);
 
   // Filtered & sorted period list
   const filteredPeriodRows = useMemo(() => {
@@ -355,9 +365,9 @@ export function RecapScreen({
     showToast('Status kehadiran berhasil diperbarui.');
   }
 
-  function handleExportExcel() {
+  async function handleExportExcel() {
     if (mode === 'harian') {
-      exportDailyExcel({
+      await exportDailyExcel({
         schoolName,
         dateLabel: formatIsoReadable(selectedDate),
         dateIso: selectedDate,
@@ -365,24 +375,24 @@ export function RecapScreen({
         attendanceMap: attMap,
         classSummaries: dailyClassSummaries,
       });
-      showToast('Excel Rekap Harian (.xlsx) berhasil diunduh.');
+      showToast('Excel Rekap Harian (.xlsx) siap disimpan / dibagikan.');
     } else {
       const periodLabel = showCustomRange
         ? `${periodFrom} s/d ${periodTo}`
         : formatMonthLabel(periodYear, periodMonth0);
-      exportPeriodExcel({
+      await exportPeriodExcel({
         schoolName,
         periodLabel,
         fileSlug: `${periodFrom}_${periodTo}`,
         rows: filteredPeriodRows,
         classSummaries: periodClassSummaries,
       });
-      showToast('Excel Bulanan Multi-Sheet (.xlsx) berhasil diunduh.');
+      showToast('Excel Bulanan Multi-Sheet (.xlsx) siap disimpan / dibagikan.');
     }
     setExportSheetOpen(false);
   }
 
-  function handleExportCsv() {
+  async function handleExportCsv() {
     const headers =
       mode === 'harian'
         ? ['NIS', 'Nama', 'Kelas', 'Status', 'Waktu Scan', 'Sumber', 'Catatan']
@@ -408,7 +418,7 @@ export function RecapScreen({
               s.nis,
               `"${s.name}"`,
               s.class_name,
-              rec?.status ?? 'belum',
+              rec?.status ?? missingDailyStatus,
               rec ? formatTimeWIB(rec.scanned_at) : '-',
               rec?.source ?? '-',
               `"${rec?.note ?? ''}"`,
@@ -431,23 +441,58 @@ export function RecapScreen({
           );
 
     const csv = [headers.join(','), ...rows].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download =
-      mode === 'harian'
-        ? `rekap-harian-${selectedDate}.csv`
-        : `rekap-bulanan-${periodFrom}_${periodTo}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    await exportTextFile({
+      filename:
+        mode === 'harian'
+          ? `rekap-harian-${selectedDate}.csv`
+          : `rekap-bulanan-${periodFrom}_${periodTo}.csv`,
+      content: csv,
+      mimeType: 'text/csv;charset=utf-8;',
+      title: `Rekap CSV (${mode})`,
+    });
     setExportSheetOpen(false);
-    showToast('File CSV berhasil diunduh.');
+    showToast('File CSV siap disimpan / dibagikan.');
   }
 
-  function handlePrintReport() {
-    setExportSheetOpen(false);
-    window.setTimeout(() => window.print(), 180);
+  async function handlePrintReport() {
+    if (exportingPdf) return;
+    setExportingPdf(true);
+    try {
+      await generateRecapPdf({
+        schoolName,
+        mode,
+        periodTitle: mode === 'harian' ? formatIsoReadable(selectedDate) : periodDisplayTitle,
+        classFilter: selectedClass,
+        printedDateLabel: formatIsoReadable(today),
+        overallPercent: mode === 'harian' ? dailyPct : periodAvgPct,
+        totals:
+          mode === 'harian'
+            ? {
+                hadir: dailyCounts.hadir,
+                terlambat: dailyCounts.terlambat,
+                izin: dailyCounts.izin,
+                sakit: dailyCounts.sakit,
+                alphaOrBelum: dailyCounts.belum,
+              }
+            : {
+                hadir: periodTotals.hadir,
+                terlambat: periodTotals.terlambat,
+                izin: periodTotals.izin,
+                sakit: periodTotals.sakit,
+                alphaOrBelum: periodTotals.alpha,
+              },
+        classSummaries: mode === 'harian' ? dailyClassSummaries : periodClassSummaries,
+        dailyStudents: classFilteredStudents,
+        attendanceMap: attMap,
+        periodRows: filteredPeriodRows,
+      });
+      setExportSheetOpen(false);
+      showToast('Laporan PDF + Grafik berhasil dibuat.');
+    } catch {
+      showToast('Gagal membuat PDF. Coba lagi.');
+    } finally {
+      setExportingPdf(false);
+    }
   }
 
   const periodDisplayTitle = showCustomRange
@@ -662,7 +707,12 @@ export function RecapScreen({
                   { label: 'Terlambat', value: dailyCounts.terlambat, color: '#D97706', textClass: 'text-amber-700' },
                   { label: 'Izin', value: dailyCounts.izin, color: '#0284C7', textClass: 'text-sky-700' },
                   { label: 'Sakit', value: dailyCounts.sakit, color: '#7C3AED', textClass: 'text-violet-700' },
-                  { label: 'Belum', value: dailyCounts.belum, color: '#94A3B8', textClass: 'text-slate-600' },
+                  {
+                    label: missingDailyLabel,
+                    value: dailyCounts.belum,
+                    color: isDailyAlphaActive ? '#DC2626' : '#94A3B8',
+                    textClass: isDailyAlphaActive ? 'text-red-700' : 'text-slate-600',
+                  },
                 ]}
               />
               <ClassComparisonChart
@@ -729,7 +779,7 @@ export function RecapScreen({
               {(
                 [
                   ['all', 'Semua Status'],
-                  ['belum', 'Belum Hadir'],
+                  [missingDailyStatus, isDailyAlphaActive ? 'Alpha' : 'Belum Hadir'],
                   ['hadir', 'Hadir'],
                   ['terlambat', 'Terlambat'],
                   ['izin', 'Izin'],
@@ -792,7 +842,7 @@ export function RecapScreen({
             ) : (
               dailyList.map((st) => {
                 const rec = attMap.get(st.id);
-                const status: DailyStatus = rec?.status ?? 'belum';
+                const status: DailyStatus = rec?.status ?? missingDailyStatus;
                 return (
                   <button
                     key={st.id}
@@ -925,7 +975,12 @@ export function RecapScreen({
                     { label: 'Terlambat', value: dailyCounts.terlambat, color: '#D97706', textClass: 'text-amber-700' },
                     { label: 'Izin', value: dailyCounts.izin, color: '#0284C7', textClass: 'text-sky-700' },
                     { label: 'Sakit', value: dailyCounts.sakit, color: '#7C3AED', textClass: 'text-violet-700' },
-                    { label: 'Belum', value: dailyCounts.belum, color: '#94A3B8', textClass: 'text-slate-600' },
+                    {
+                    label: missingDailyLabel,
+                    value: dailyCounts.belum,
+                    color: isDailyAlphaActive ? '#DC2626' : '#94A3B8',
+                    textClass: isDailyAlphaActive ? 'text-red-700' : 'text-slate-600',
+                  },
                   ]
                 : [
                     { label: 'Hadir', value: periodTotals.hadir, color: '#059669', textClass: 'text-emerald-700' },
@@ -1049,18 +1104,23 @@ export function RecapScreen({
 
           <button
             type="button"
-            onClick={handlePrintReport}
-            className="flex w-full items-center gap-3.5 rounded-2xl border border-blue-200 bg-blue-50/70 p-4 text-left transition hover:bg-blue-100/70"
+            disabled={exportingPdf}
+            onClick={() => void handlePrintReport()}
+            className="flex w-full items-center gap-3.5 rounded-2xl border border-blue-200 bg-blue-50/70 p-4 text-left transition hover:bg-blue-100/70 disabled:opacity-60"
           >
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-700 text-white">
-              <Printer className="h-5 w-5" />
+              {exportingPdf ? (
+                <Loader2 className="h-5 w-5 animate-spin" />
+              ) : (
+                <Printer className="h-5 w-5" />
+              )}
             </div>
             <div>
               <p className="text-sm font-extrabold text-slate-900">
-                Laporan PDF Resmi + Grafik
+                {exportingPdf ? 'Membuat Laporan PDF...' : 'Laporan PDF Resmi + Grafik'}
               </p>
               <p className="mt-0.5 text-xs text-slate-600">
-                Berkop logo lembaga, grafik donut &amp; ranking alpha/terlambat, tabel, dan kolom tanda tangan.
+                Berkop logo lembaga, grafik kelas &amp; top alpha, tabel lengkap, dan kolom tanda tangan.
               </p>
             </div>
           </button>

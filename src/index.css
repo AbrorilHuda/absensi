@@ -36,6 +36,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 /* Custom scan line animation — lightweight GPU transform only */
 @keyframes scanline {
   0% {

@@ -103,13 +103,15 @@ create table if not exists school_days (
 
 -- 7. settings (single row)
 create table if not exists settings (
-  id          boolean primary key default true check (id),
-  school_name text,
-  late_after  time not null default '07:00',
-  timezone    text not null default 'Asia/Jakarta'
+  id            boolean primary key default true check (id),
+  school_name   text,
+  late_after    time not null default '07:00',
+  checkout_time time not null default '14:00',
+  timezone      text not null default 'Asia/Jakarta'
 );
-insert into settings (id, school_name, late_after, timezone)
-values (true, 'Pondok Pesantren Ainul Huda', '07:00', 'Asia/Jakarta')
+alter table settings add column if not exists checkout_time time not null default '14:00';
+insert into settings (id, school_name, late_after, checkout_time, timezone)
+values (true, 'Pondok Pesantren Ainul Huda', '07:00', '14:00', 'Asia/Jakarta')
 on conflict (id) do nothing;
 
 -- 8. Grants untuk role authenticated (wajib agar RLS bisa bekerja)
@@ -198,10 +200,27 @@ returns table (
   hari_efektif int, persen_hadir numeric
 )
 language sql stable security invoker as $$
-  with eff as (
+  with cfg as (
+    select
+      (now() at time zone 'Asia/Jakarta')::date as today_wib,
+      (now() at time zone 'Asia/Jakarta')::time as now_time_wib,
+      coalesce((select checkout_time from settings where id = true), '14:00'::time) as checkout_time
+  ),
+  bounds as (
+    select
+      case
+        when now_time_wib >= checkout_time then least(p_to, today_wib)
+        else least(p_to, today_wib - 1)
+      end as alpha_cutoff_date
+    from cfg
+  ),
+  eff as (
     select count(*)::int as n
-    from school_days
-    where date between p_from and p_to and is_effective
+    from bounds b
+    cross join lateral generate_series(p_from, b.alpha_cutoff_date, interval '1 day') as gs(d)
+    left join school_days sd on sd.date = gs.d::date
+    where b.alpha_cutoff_date >= p_from
+      and coalesce(sd.is_effective, extract(isodow from gs.d) <> 5)
   )
   select
     s.id, s.nis, s.name, s.class_name,
@@ -209,7 +228,7 @@ language sql stable security invoker as $$
     count(a.id) filter (where a.status = 'terlambat')::int,
     count(a.id) filter (where a.status = 'izin')::int,
     count(a.id) filter (where a.status = 'sakit')::int,
-    greatest((select n from eff) - count(a.id)::int, 0),
+    greatest((select n from eff) - count(a.id) filter (where a.date <= (select alpha_cutoff_date from bounds))::int, 0),
     (select n from eff),
     case when (select n from eff) = 0 then 0
          else round(100.0 * count(a.id) filter (where a.status in ('hadir','terlambat'))

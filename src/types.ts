@@ -1,7 +1,7 @@
 export type Role = 'pengawas' | 'admin';
 
 export type AttendanceStatus = 'hadir' | 'terlambat' | 'izin' | 'sakit';
-export type DailyStatus = AttendanceStatus | 'belum';
+export type DailyStatus = AttendanceStatus | 'belum' | 'alpha';
 
 export interface StaffProfile {
   id: string;
@@ -69,7 +69,8 @@ export interface SchoolDay {
 
 export interface SchoolSettings {
   school_name: string;
-  late_after: string; // HH:mm
+  late_after: string; // HH:mm (24h)
+  checkout_time: string; // HH:mm (24h) — lewat jam ini yang belum scan dibaca Alpha
   timezone: string;
 }
 

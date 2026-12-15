@@ -125,7 +125,11 @@ export async function supabaseFetchInitialData(today: string, isAdmin: boolean) 
         .select('id, nis, name, class_name, qr_token, is_active')
         .order('class_name')
         .order('name'),
-      supabase.from('settings').select('school_name, late_after, timezone').eq('id', true).maybeSingle(),
+      supabase
+        .from('settings')
+        .select('school_name, late_after, checkout_time, timezone')
+        .eq('id', true)
+        .maybeSingle(),
       supabase
         .from('attendance')
         .select('id, student_id, date, scanned_at, status, source, note, scanned_by')
@@ -217,6 +221,7 @@ export async function supabaseFetchInitialData(today: string, isAdmin: boolean) 
   const settings: SchoolSettings = {
     school_name: settingsRes.data?.school_name || 'Pondok Pesantren Ainul Huda',
     late_after: (settingsRes.data?.late_after || '07:00').slice(0, 5),
+    checkout_time: (settingsRes.data?.checkout_time || '14:00').slice(0, 5),
     timezone: settingsRes.data?.timezone || 'Asia/Jakarta',
   };
 
@@ -415,6 +420,7 @@ export async function supabaseUpdateSettings(next: SchoolSettings) {
     .update({
       school_name: next.school_name,
       late_after: next.late_after,
+      checkout_time: next.checkout_time,
       timezone: next.timezone,
     })
     .eq('id', true);

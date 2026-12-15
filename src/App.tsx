@@ -59,6 +59,7 @@ type AdminTab = 'recap' | 'scan' | 'students' | 'reports' | 'settings';
 const DEFAULT_SETTINGS: SchoolSettings = {
   school_name: 'Pondok Pesantren Ainul Huda',
   late_after: '07:00',
+  checkout_time: '14:00',
   timezone: 'Asia/Jakarta',
 };
 
@@ -681,6 +682,7 @@ export function App() {
               {currentUser.role === 'admin' && adminTab === 'recap' && (
                 <RecapScreen
                   schoolName={settings.school_name}
+                  checkoutTime={settings.checkout_time}
                   students={students}
                   selectedDate={recapDate}
                   onChangeDate={(d) => void handleChangeRecapDate(d)}
@@ -798,7 +800,7 @@ export function App() {
 
         {/* Bottom Navigation Bar — Pengawas */}
         {currentUser?.role === 'pengawas' && (
-          <nav className="no-print grid h-[66px] shrink-0 grid-cols-3 border-t border-slate-200/90 bg-white px-3">
+          <nav className="no-print safe-bottom grid min-h-[66px] shrink-0 grid-cols-3 border-t border-slate-200/90 bg-white px-3 pt-1 pb-1.5">
             {(
               [
                 ['scan', 'Scan QR', QrCode, 0],
@@ -837,7 +839,7 @@ export function App() {
 
         {/* Bottom Navigation Bar — Admin */}
         {currentUser?.role === 'admin' && (
-          <nav className="no-print grid h-[66px] shrink-0 grid-cols-5 border-t border-slate-200/90 bg-white px-1.5">
+          <nav className="no-print safe-bottom grid min-h-[66px] shrink-0 grid-cols-5 border-t border-slate-200/90 bg-white px-1.5 pt-1 pb-1.5">
             {(
               [
                 ['recap', 'Rekap', ClipboardList, 0],

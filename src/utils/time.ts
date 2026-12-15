@@ -44,3 +44,13 @@ export function isLateNowWIB(lateAfter: string): boolean {
   }).format(new Date());
   return nowHM > lateAfter;
 }
+
+export function isPastCheckoutWIB(checkoutTime: string): boolean {
+  const nowHM = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jakarta',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date());
+  return nowHM >= checkoutTime;
+}

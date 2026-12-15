@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { exportBinaryFile } from './nativeExport';
 import { formatTimeWIB } from './time';
 import type { AttendanceRecord, PeriodRecapRow, Student } from '../types';
 
@@ -19,7 +20,7 @@ export function getStatusPembinaan(alpha: number, terlambat: number): string {
   return 'Baik';
 }
 
-export function exportDailyExcel(params: {
+export async function exportDailyExcel(params: {
   schoolName: string;
   dateLabel: string;
   dateIso: string;
@@ -120,10 +121,16 @@ export function exportDailyExcel(params: {
 
   XLSX.utils.book_append_sheet(wb, wsSummary, 'Ringkasan');
   XLSX.utils.book_append_sheet(wb, wsDetail, 'Detail Harian');
-  XLSX.writeFile(wb, `Rekap-Harian-${dateIso}.xlsx`);
+  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+  await exportBinaryFile({
+    filename: `Rekap-Harian-${dateIso}.xlsx`,
+    data: out,
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    title: `Rekap Harian ${dateLabel}`,
+  });
 }
 
-export function exportPeriodExcel(params: {
+export async function exportPeriodExcel(params: {
   schoolName: string;
   periodLabel: string;
   fileSlug: string;
@@ -293,5 +300,11 @@ export function exportPeriodExcel(params: {
   XLSX.utils.book_append_sheet(wb, wsSummary, 'Ringkasan & Top Alpha');
   XLSX.utils.book_append_sheet(wb, wsStudents, 'Rekap Per Siswa');
   XLSX.utils.book_append_sheet(wb, wsClasses, 'Rekap Per Kelas');
-  XLSX.writeFile(wb, `Rekap-Bulanan-${fileSlug}.xlsx`);
+  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+  await exportBinaryFile({
+    filename: `Rekap-Bulanan-${fileSlug}.xlsx`,
+    data: out,
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    title: `Rekap Bulanan ${periodLabel}`,
+  });
 }

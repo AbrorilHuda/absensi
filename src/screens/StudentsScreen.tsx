@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Download,
   FileSpreadsheet,
+  Loader2,
   Plus,
   Printer,
   QrCode,
@@ -16,6 +17,8 @@ import {
 } from 'lucide-react';
 import { BottomSheet } from '../components/BottomSheet';
 import { QrIdCard } from '../components/QrIdCard';
+import { exportBase64File, exportBinaryFile } from '../utils/nativeExport';
+import { generateQrCardsPdf } from '../utils/pdfGenerator';
 import type { Student } from '../types';
 
 interface StudentsScreenProps {
@@ -80,6 +83,7 @@ export function StudentsScreen({
   const [printClass, setPrintClass] = useState('Semua');
   const [printLayout, setPrintLayout] = useState<'print-3x3' | 'print-2x4'>('print-3x3');
   const [showCutGuide, setShowCutGuide] = useState(true);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   // Add student form state
   const [nis, setNis] = useState('');
@@ -188,11 +192,17 @@ export function StudentsScreen({
     }
   }
 
-  function handleDownloadTemplate() {
+  async function handleDownloadTemplate() {
     const ws = XLSX.utils.json_to_sheet(TEMPLATE_HEADERS);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Siswa');
-    XLSX.writeFile(wb, 'template-import-siswa.xlsx');
+    const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+    await exportBinaryFile({
+      filename: 'template-import-siswa.xlsx',
+      data: out,
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      title: 'Template Import Siswa',
+    });
   }
 
   function handleCreateStudent() {
@@ -220,20 +230,38 @@ export function StudentsScreen({
     showToast(`${valid.length} data siswa berhasil diimport.`);
   }
 
-  function handleDownloadQrPng(student: Student) {
+  async function handleDownloadQrPng(student: Student) {
     const canvas = qrCardWrapRef.current?.querySelector('canvas');
     if (!canvas) return;
-    const url = canvas.toDataURL('image/png');
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `QR-${student.nis}-${student.name.replace(/\s+/g, '_')}.png`;
-    a.click();
-    showToast('Gambar QR (.png) berhasil disimpan.');
+    const dataUrl = canvas.toDataURL('image/png');
+    const base64 = dataUrl.split(',')[1] ?? '';
+    await exportBase64File({
+      filename: `QR-${student.nis}-${student.name.replace(/\s+/g, '_')}.png`,
+      base64,
+      mimeType: 'image/png',
+      title: `QR ${student.name}`,
+    });
+    showToast('Gambar QR (.png) siap disimpan / dibagikan.');
   }
 
-  function handlePrintA4() {
-    setPrintOpen(false);
-    window.setTimeout(() => window.print(), 200);
+  async function handlePrintA4() {
+    if (printList.length === 0 || exportingPdf) return;
+    setExportingPdf(true);
+    try {
+      await generateQrCardsPdf({
+        schoolName,
+        students: printList,
+        layout: printLayout,
+        showCutGuide,
+        classLabel: printClass,
+      });
+      setPrintOpen(false);
+      showToast(`PDF A4 (${printList.length} kartu) berhasil dibuat.`);
+    } catch {
+      showToast('Gagal membuat file PDF. Coba lagi.');
+    } finally {
+      setExportingPdf(false);
+    }
   }
 
   const liveSelected = selectedStudent
@@ -787,12 +815,18 @@ export function StudentsScreen({
 
           <button
             type="button"
-            disabled={printList.length === 0}
-            onClick={handlePrintA4}
+            disabled={printList.length === 0 || exportingPdf}
+            onClick={() => void handlePrintA4()}
             className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 text-sm font-bold text-white hover:bg-blue-800 disabled:bg-slate-300"
           >
-            <Printer className="h-4 w-4" />
-            Cetak / Simpan PDF A4 ({printList.length} Kartu)
+            {exportingPdf ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Printer className="h-4 w-4" />
+            )}
+            {exportingPdf
+              ? 'Membuat PDF A4...'
+              : `Buat / Bagikan PDF A4 (${printList.length} Kartu)`}
           </button>
         </div>
       </BottomSheet>

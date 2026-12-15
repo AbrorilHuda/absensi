@@ -56,7 +56,7 @@ export function BottomSheet({
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="max-h-[75vh] overflow-y-auto px-5 py-4">{children}</div>
+        <div className="safe-bottom max-h-[75vh] overflow-y-auto px-5 py-4">{children}</div>
       </div>
     </div>
   );
