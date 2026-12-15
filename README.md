@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/Status-Early%20Access%20(Beta)-F59E0B?style=flat" alt="Status: Early Access (Beta)" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License: Apache 2.0" /></a>
   <img src="https://img.shields.io/badge/Platform-Android%20(Capacitor)-3DDC84?logo=android&logoColor=white" alt="Android Capacitor" />
   <img src="https://img.shields.io/badge/Frontend-React%20%2B%20TypeScript%20%2B%20Vite-1D4ED8" alt="React TypeScript Vite" />
@@ -16,6 +17,11 @@
 </p>
 
 ---
+
+> [!WARNING]
+> **Status Rilis: Early Access / Beta (`v0.1`)**
+>
+> Aplikasi ini saat ini masih dalam tahap **Early Access (Beta)** dan uji coba lapangan. Tampilan, alur fitur, maupun skema database masih dapat mengalami penyesuaian sebelum rilis stabil `v1.0`. Masukan dan laporan bug sangat diterima melalui tab **Issues**.
 
 > [!IMPORTANT]
 > **Pemberitahuan Penggunaan & Database (Wajib Dibaca)**
