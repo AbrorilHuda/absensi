@@ -1,6 +1,15 @@
-import { Capacitor } from '@capacitor/core';
-import { Directory, Filesystem } from '@capacitor/filesystem';
-import { Share } from '@capacitor/share';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+interface FileExportPluginInterface {
+  shareFile(options: {
+    filename: string;
+    base64: string;
+    mimeType: string;
+    title: string;
+  }): Promise<void>;
+}
+
+const FileExport = registerPlugin<FileExportPluginInterface>('FileExport');
 
 function uint8ToBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -29,21 +38,7 @@ export async function exportBase64File(params: {
   const { filename, base64, mimeType, title } = params;
 
   if (Capacitor.isNativePlatform()) {
-    await Filesystem.writeFile({
-      path: filename,
-      data: base64,
-      directory: Directory.Cache,
-    });
-    const { uri } = await Filesystem.getUri({
-      path: filename,
-      directory: Directory.Cache,
-    });
-    await Share.share({
-      title,
-      text: title,
-      url: uri,
-      dialogTitle: `Simpan / Bagikan ${filename}`,
-    });
+    await FileExport.shareFile({ filename, base64, mimeType, title });
     return;
   }
 
