@@ -34,6 +34,7 @@ import {
 } from './lib/dataService';
 import { closeTopSheet } from './utils/backHandler';
 import { formatTimeWIB, isLateNowWIB, todayWIB } from './utils/time';
+import { OfflineOverlay } from './components/OfflineOverlay';
 import { AccountScreen } from './screens/AccountScreen';
 import { HistoryScreen } from './screens/HistoryScreen';
 import { LoginScreen } from './screens/LoginScreen';
@@ -195,7 +196,10 @@ export function App() {
 
   // Listen to browser online/offline events
   useEffect(() => {
-    const onOnline = () => setIsOnline(true);
+    const onOnline = () => {
+      setIsOnline(true);
+      if (currentUser) void loadSupabaseData(currentUser);
+    };
     const onOffline = () => setIsOnline(false);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
@@ -203,7 +207,19 @@ export function App() {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
-  }, []);
+  }, [currentUser, loadSupabaseData]);
+
+  async function handleRetryConnection(): Promise<boolean> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setIsOnline(false);
+      return false;
+    }
+    setIsOnline(true);
+    if (currentUser) {
+      await loadSupabaseData(currentUser);
+    }
+    return true;
+  }
 
   // Android hardware/gesture Back button handler
   useEffect(() => {
@@ -568,6 +584,8 @@ export function App() {
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-[#E8EEF6] sm:py-6">
       <div className="print-shell relative flex h-dvh w-full max-w-[430px] flex-col overflow-hidden bg-[#F6F8FC] sm:h-[844px] sm:rounded-[34px] sm:border sm:border-slate-300/80 sm:shadow-[0_24px_60px_-15px_rgba(15,23,42,0.18)]">
+        {!isOnline && <OfflineOverlay onRetry={handleRetryConnection} />}
+
         {errorBanner && (
           <div className="animate-sheet-up absolute top-3 right-3 left-3 z-50 flex items-center gap-2 rounded-2xl bg-red-600 px-3.5 py-2.5 text-xs font-bold text-white shadow-lg">
             <AlertCircle className="h-4 w-4 shrink-0" />

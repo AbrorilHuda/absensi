@@ -130,9 +130,9 @@ export async function supabaseFetchInitialData(today: string, isAdmin: boolean) 
       supabase.from('school_days').select('date, is_effective, note').order('date').limit(30),
       isAdmin
         ? supabase
-            .from('unregistered_scans')
-            .select('id, raw_value, note, scanned_by, scanned_at, resolved, resolved_at, student_id')
-            .order('scanned_at', { ascending: false })
+          .from('unregistered_scans')
+          .select('id, raw_value, note, scanned_by, scanned_at, resolved, resolved_at, student_id')
+          .order('scanned_at', { ascending: false })
         : Promise.resolve({ data: [], error: null }),
       isAdmin
         ? supabase.from('profiles').select('id, name, role, is_active').order('name')
