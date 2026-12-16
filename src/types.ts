@@ -44,7 +44,6 @@ export interface AttendanceRecord {
   note?: string;
   scanned_by: string;
   scanned_by_name: string;
-  synced: boolean; // false = masih di antrean lokal offline
 }
 
 export interface UnregisteredReport {
@@ -57,7 +56,6 @@ export interface UnregisteredReport {
   resolved: boolean;
   resolved_at?: string;
   student_id?: string;
-  synced: boolean;
 }
 
 export interface SchoolDay {
@@ -80,7 +78,6 @@ export type ScanFeedback =
       student: Student;
       status: 'hadir' | 'terlambat';
       time: string;
-      offline: boolean;
     }
   | {
       kind: 'duplicate';

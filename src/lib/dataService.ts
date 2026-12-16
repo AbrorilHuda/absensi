@@ -1,13 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
 import { supabase, supabaseAnonKey, supabaseUrl } from './supabase';
-import {
-  cacheStudentsToIdb,
-  clearQueuedAttendance,
-  clearQueuedReports,
-  getQueuedAttendance,
-  getQueuedReports,
-  loadCachedStudentsFromIdb,
-} from './offlineDb';
 import type {
   AttendanceRecord,
   AttendanceStatus,
@@ -147,16 +139,13 @@ export async function supabaseFetchInitialData(today: string, isAdmin: boolean) 
         : Promise.resolve({ data: [], error: null }),
     ]);
 
-  const students: Student[] = studentsRes.data ?? (await loadCachedStudentsFromIdb());
-  if (studentsRes.data) {
-    await cacheStudentsToIdb(studentsRes.data);
-  }
+  const students: Student[] = studentsRes.data ?? [];
 
   const staffMap = new Map<string, string>(
     (profilesRes.data ?? []).map((p: { id: string; name: string }) => [p.id, p.name])
   );
 
-  const serverAttendance: AttendanceRecord[] = (attendanceRes.data ?? []).map(
+  const attendance: AttendanceRecord[] = (attendanceRes.data ?? []).map(
     (a: {
       id: string;
       student_id: string;
@@ -176,19 +165,10 @@ export async function supabaseFetchInitialData(today: string, isAdmin: boolean) 
       note: a.note ?? undefined,
       scanned_by: a.scanned_by ?? '',
       scanned_by_name: (a.scanned_by && staffMap.get(a.scanned_by)) || 'Petugas',
-      synced: true,
     })
   );
 
-  // Merge pending local queue items that aren't on server yet
-  const queuedAtt = await getQueuedAttendance();
-  const serverIds = new Set(serverAttendance.map((a) => `${a.student_id}_${a.date}`));
-  const mergedAttendance = [
-    ...queuedAtt.filter((q) => !serverIds.has(`${q.student_id}_${q.date}`)),
-    ...serverAttendance,
-  ];
-
-  const serverReports: UnregisteredReport[] = (reportsRes.data ?? []).map(
+  const reports: UnregisteredReport[] = (reportsRes.data ?? []).map(
     (r: {
       id: string;
       raw_value: string | null;
@@ -208,15 +188,8 @@ export async function supabaseFetchInitialData(today: string, isAdmin: boolean) 
       resolved: r.resolved,
       resolved_at: r.resolved_at ?? undefined,
       student_id: r.student_id ?? undefined,
-      synced: true,
     })
   );
-  const queuedReports = await getQueuedReports();
-  const reportIds = new Set(serverReports.map((r) => r.id));
-  const mergedReports = [
-    ...queuedReports.filter((q) => !reportIds.has(q.id)),
-    ...serverReports,
-  ];
 
   const settings: SchoolSettings = {
     school_name: settingsRes.data?.school_name || 'Pondok Pesantren Ainul Huda',
@@ -246,58 +219,46 @@ export async function supabaseFetchInitialData(today: string, isAdmin: boolean) 
 
   return {
     students,
-    attendance: mergedAttendance,
-    reports: mergedReports,
+    attendance,
+    reports,
     settings,
     schoolDays,
     staff,
   };
 }
 
-export async function supabaseSyncQueues(): Promise<{ syncedAtt: number; syncedRep: number; error?: string }> {
-  if (!supabase) return { syncedAtt: 0, syncedRep: 0 };
+export async function supabaseRecordAttendance(
+  record: AttendanceRecord
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: 'Supabase tidak aktif' };
+  const { error } = await supabase.from('attendance').upsert(
+    {
+      id: record.id,
+      student_id: record.student_id,
+      date: record.date,
+      scanned_at: record.scanned_at,
+      status: record.status,
+      source: record.source,
+      note: record.note ?? null,
+      scanned_by: record.scanned_by,
+    },
+    { onConflict: 'student_id,date', ignoreDuplicates: true }
+  );
+  return { error: error?.message };
+}
 
-  const attQueue = await getQueuedAttendance();
-  const repQueue = await getQueuedReports();
-  let syncedAtt = 0;
-  let syncedRep = 0;
-
-  if (attQueue.length > 0) {
-    const payload = attQueue.map((a) => ({
-      id: a.id,
-      student_id: a.student_id,
-      date: a.date,
-      scanned_at: a.scanned_at,
-      status: a.status,
-      source: a.source,
-      note: a.note ?? null,
-      scanned_by: a.scanned_by,
-    }));
-    const { error } = await supabase
-      .from('attendance')
-      .upsert(payload, { onConflict: 'student_id,date', ignoreDuplicates: true });
-    if (error) return { syncedAtt: 0, syncedRep: 0, error: error.message };
-    await clearQueuedAttendance(attQueue.map((a) => a.id));
-    syncedAtt = attQueue.length;
-  }
-
-  if (repQueue.length > 0) {
-    const payload = repQueue.map((r) => ({
-      id: r.id,
-      raw_value: r.raw_value,
-      note: r.note,
-      scanned_by: r.scanned_by,
-      scanned_at: r.scanned_at,
-    }));
-    const { error } = await supabase
-      .from('unregistered_scans')
-      .upsert(payload, { onConflict: 'id', ignoreDuplicates: true });
-    if (error) return { syncedAtt, syncedRep: 0, error: error.message };
-    await clearQueuedReports(repQueue.map((r) => r.id));
-    syncedRep = repQueue.length;
-  }
-
-  return { syncedAtt, syncedRep };
+export async function supabaseCreateReport(
+  report: UnregisteredReport
+): Promise<{ error?: string }> {
+  if (!supabase) return { error: 'Supabase tidak aktif' };
+  const { error } = await supabase.from('unregistered_scans').insert({
+    id: report.id,
+    raw_value: report.raw_value,
+    note: report.note,
+    scanned_by: report.scanned_by,
+    scanned_at: report.scanned_at,
+  });
+  return { error: error?.message };
 }
 
 export async function supabaseFetchAttendanceByDate(
@@ -331,7 +292,6 @@ export async function supabaseFetchAttendanceByDate(
       note: a.note ?? undefined,
       scanned_by: a.scanned_by ?? '',
       scanned_by_name: 'Petugas',
-      synced: true,
     })
   );
 }
@@ -438,6 +398,12 @@ export async function supabaseToggleSchoolDay(date: string, isEffective: boolean
 export async function supabaseToggleStaffActive(id: string, isActive: boolean) {
   if (!supabase) return { error: 'Supabase tidak aktif' };
   const { error } = await supabase.from('profiles').update({ is_active: isActive }).eq('id', id);
+  return { error: error?.message };
+}
+
+export async function supabaseDeleteStaff(id: string) {
+  if (!supabase) return { error: 'Supabase tidak aktif' };
+  const { error } = await supabase.from('profiles').delete().eq('id', id);
   return { error: error?.message };
 }
 

@@ -9,7 +9,6 @@ interface RecordLeaveSheetProps {
   onClose: () => void;
   students: Student[];
   todayAttendance: AttendanceRecord[];
-  isOnline: boolean;
   onSubmit: (studentId: string, status: 'sakit' | 'izin', note: string) => void;
 }
 
@@ -18,7 +17,6 @@ export function RecordLeaveSheet({
   onClose,
   students,
   todayAttendance,
-  isOnline,
   onSubmit,
 }: RecordLeaveSheetProps) {
   const [search, setSearch] = useState('');
@@ -173,9 +171,7 @@ export function RecordLeaveSheet({
           onClick={handleSave}
           className="flex h-12 w-full items-center justify-center rounded-xl bg-blue-700 text-sm font-bold text-white transition hover:bg-blue-800 disabled:bg-slate-300"
         >
-          {isOnline
-            ? `Simpan ${status === 'sakit' ? 'Sakit' : 'Izin'}`
-            : `Simpan ${status === 'sakit' ? 'Sakit' : 'Izin'} (Antrean Offline)`}
+          Simpan {status === 'sakit' ? 'Sakit' : 'Izin'}
         </button>
       </div>
     </BottomSheet>

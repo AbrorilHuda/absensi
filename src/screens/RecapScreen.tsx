@@ -113,8 +113,10 @@ export function RecapScreen({
   onCorrectAttendance,
 }: RecapScreenProps) {
   const today = todayWIB();
+  const hasAnyAttendanceOnDate = dailyAttendance.length > 0;
   const isDailyAlphaActive =
-    selectedDate < today || (selectedDate === today && isPastCheckoutWIB(checkoutTime));
+    hasAnyAttendanceOnDate &&
+    (selectedDate < today || (selectedDate === today && isPastCheckoutWIB(checkoutTime)));
   const missingDailyStatus: 'alpha' | 'belum' = isDailyAlphaActive ? 'alpha' : 'belum';
   const missingDailyLabel = isDailyAlphaActive ? 'Alpha' : 'Belum';
   const [mode, setMode] = useState<'harian' | 'bulanan'>('harian');
@@ -371,6 +373,7 @@ export function RecapScreen({
         schoolName,
         dateLabel: formatIsoReadable(selectedDate),
         dateIso: selectedDate,
+        isAlphaActive: isDailyAlphaActive,
         students: classFilteredStudents,
         attendanceMap: attMap,
         classSummaries: dailyClassSummaries,

@@ -10,16 +10,17 @@ import {
   FlashlightOff,
   HeartPulse,
   ImageUp,
-  RefreshCw,
   SwitchCamera,
   UserX,
+  Volume2,
+  VolumeX,
   Wifi,
   WifiOff,
   XCircle,
 } from 'lucide-react';
 import { BottomSheet } from '../components/BottomSheet';
 import { RecordLeaveSheet } from '../components/RecordLeaveSheet';
-import { playScanBeep } from '../utils/sound';
+import { isSoundEnabled, playScanBeep, setSoundEnabled } from '../utils/sound';
 import type { AttendanceRecord, ScanFeedback, SchoolSettings, Student } from '../types';
 
 interface ScanScreenProps {
@@ -27,10 +28,7 @@ interface ScanScreenProps {
   students: Student[];
   todayAttendance: AttendanceRecord[];
   isOnline: boolean;
-  pendingCount: number;
   todayScanCount: number;
-  isSyncing: boolean;
-  onSyncNow: () => void;
   onScanToken: (rawValue: string) => ScanFeedback;
   onRecordLeave: (studentId: string, status: 'sakit' | 'izin', note: string) => void;
   onSubmitReport: (rawValue: string, note: string) => void;
@@ -41,10 +39,7 @@ export function ScanScreen({
   students,
   todayAttendance,
   isOnline,
-  pendingCount,
   todayScanCount,
-  isSyncing,
-  onSyncNow,
   onScanToken,
   onRecordLeave,
   onSubmitReport,
@@ -69,6 +64,7 @@ export function ScanScreen({
   const [hasFlash, setHasFlash] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
   const [facing, setFacing] = useState<'environment' | 'user'>('environment');
+  const [soundOn, setSoundOn] = useState<boolean>(() => isSoundEnabled());
   const [retryTick, setRetryTick] = useState(0);
 
   const [feedback, setFeedback] = useState<ScanFeedback | null>(null);
@@ -258,33 +254,27 @@ export function ScanScreen({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={pendingCount > 0 && isOnline ? onSyncNow : undefined}
-          className={`flex items-center gap-2 rounded-2xl px-3 py-2 text-left ring-1 backdrop-blur-md transition active:scale-95 ${
-            !isOnline
-              ? 'bg-amber-500/25 text-amber-100 ring-amber-400/45'
-              : pendingCount > 0
-                ? 'bg-blue-600/95 text-white ring-blue-300/50'
-                : 'bg-emerald-500/20 text-emerald-100 ring-emerald-400/40'
+        <div
+          className={`flex items-center gap-2 rounded-2xl px-3 py-2 text-left ring-1 backdrop-blur-md ${
+            isOnline
+              ? 'bg-emerald-500/20 text-emerald-100 ring-emerald-400/40'
+              : 'bg-red-500/25 text-red-100 ring-red-400/45'
           }`}
         >
-          {!isOnline ? (
-            <WifiOff className="h-4 w-4 shrink-0" />
-          ) : pendingCount > 0 ? (
-            <RefreshCw className={`h-4 w-4 shrink-0 ${isSyncing ? 'animate-spin' : ''}`} />
-          ) : (
+          {isOnline ? (
             <Wifi className="h-4 w-4 shrink-0" />
+          ) : (
+            <WifiOff className="h-4 w-4 shrink-0" />
           )}
           <div className="leading-tight">
             <div className="text-[11px] font-bold">
-              {!isOnline ? 'Offline' : pendingCount > 0 ? 'Sinkronkan' : 'Online'}
+              {isOnline ? 'Online' : 'Offline'}
             </div>
             <div className="text-[10px] opacity-90 tabular-nums">
-              {pendingCount > 0 ? `${pendingCount} antrean` : `${todayScanCount} scan`}
+              {todayScanCount} scan hari ini
             </div>
           </div>
-        </button>
+        </div>
       </div>
 
       {/* Center Viewfinder */}
@@ -347,6 +337,23 @@ export function ScanScreen({
               Senter
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              const next = !soundOn;
+              setSoundOn(next);
+              setSoundEnabled(next);
+              if (next) playScanBeep('hadir');
+            }}
+            className={`flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold ring-1 backdrop-blur-md transition active:scale-95 ${
+              soundOn
+                ? 'bg-emerald-500/25 text-emerald-100 ring-emerald-400/40'
+                : 'bg-slate-950/75 text-slate-400 ring-white/15'
+            }`}
+          >
+            {soundOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+            {soundOn ? 'Suara' : 'Senyap'}
+          </button>
           <button
             type="button"
             onClick={handleFlipCamera}
@@ -422,12 +429,6 @@ export function ScanScreen({
                   {feedback.student.class_name} • NIS {feedback.student.nis}
                 </p>
               </div>
-              {feedback.offline && (
-                <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-black/20 px-3 py-1 text-[11px] font-bold">
-                  <WifiOff className="h-3.5 w-3.5" />
-                  Disimpan di antrean offline
-                </div>
-              )}
               <div className="animate-shrink-bar absolute right-0 bottom-0 left-0 h-1.5 bg-white/45" />
             </div>
           )}
@@ -501,7 +502,6 @@ export function ScanScreen({
         onClose={() => setLeaveSheetOpen(false)}
         students={students}
         todayAttendance={todayAttendance}
-        isOnline={isOnline}
         onSubmit={(studentId, st, note) => {
           onRecordLeave(studentId, st, note);
           showStatusToast(`Status ${st === 'sakit' ? 'Sakit' : 'Izin'} berhasil dicatat.`);
@@ -545,7 +545,7 @@ export function ScanScreen({
             onClick={handleSaveReport}
             className="flex h-12 w-full items-center justify-center rounded-xl bg-blue-700 text-sm font-bold text-white transition hover:bg-blue-800 disabled:bg-slate-300"
           >
-            {isOnline ? 'Kirim Laporan ke Admin' : 'Simpan Laporan (Antrean Offline)'}
+            Kirim Laporan ke Admin
           </button>
         </div>
       </BottomSheet>

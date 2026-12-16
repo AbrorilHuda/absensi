@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CloudCheck, CloudUpload, HeartPulse, RefreshCw, WifiOff } from 'lucide-react';
+import { HeartPulse } from 'lucide-react';
 import { RecordLeaveSheet } from '../components/RecordLeaveSheet';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatTimeWIB, formatTodayLabelWIB } from '../utils/time';
@@ -9,9 +9,6 @@ interface HistoryScreenProps {
   records: AttendanceRecord[];
   todayAttendance: AttendanceRecord[];
   students: Student[];
-  isOnline: boolean;
-  isSyncing: boolean;
-  onSyncNow: () => void;
   onRecordLeave: (studentId: string, status: 'sakit' | 'izin', note: string) => void;
 }
 
@@ -19,16 +16,12 @@ export function HistoryScreen({
   records,
   todayAttendance,
   students,
-  isOnline,
-  isSyncing,
-  onSyncNow,
   onRecordLeave,
 }: HistoryScreenProps) {
-  const [filter, setFilter] = useState<'all' | 'hadir' | 'terlambat' | 'leave' | 'pending'>('all');
+  const [filter, setFilter] = useState<'all' | 'hadir' | 'terlambat' | 'leave'>('all');
   const [leaveOpen, setLeaveOpen] = useState(false);
 
   const studentMap = new Map(students.map((s) => [s.id, s]));
-  const pendingCount = records.filter((r) => !r.synced).length;
   const hadirCount = records.filter((r) => r.status === 'hadir').length;
   const terlambatCount = records.filter((r) => r.status === 'terlambat').length;
   const leaveCount = records.filter((r) => r.status === 'sakit' || r.status === 'izin').length;
@@ -37,7 +30,6 @@ export function HistoryScreen({
     if (filter === 'hadir') return r.status === 'hadir';
     if (filter === 'terlambat') return r.status === 'terlambat';
     if (filter === 'leave') return r.status === 'sakit' || r.status === 'izin';
-    if (filter === 'pending') return !r.synced;
     return true;
   });
 
@@ -76,46 +68,14 @@ export function HistoryScreen({
               {terlambatCount}
             </p>
           </div>
-          <div className="rounded-2xl bg-slate-100 px-3 py-2.5 ring-1 ring-slate-200">
-            <p className="text-[11px] font-semibold text-slate-600">Antrean</p>
-            <p className="font-display mt-0.5 text-2xl font-extrabold text-slate-900 tabular-nums">
-              {pendingCount}
+          <div className="rounded-2xl bg-violet-50 px-3 py-2.5 ring-1 ring-violet-200/70">
+            <p className="text-[11px] font-semibold text-violet-700">Sakit / Izin</p>
+            <p className="font-display mt-0.5 text-2xl font-extrabold text-violet-900 tabular-nums">
+              {leaveCount}
             </p>
           </div>
         </div>
       </div>
-
-      {/* Sync Banner */}
-      {pendingCount > 0 && (
-        <div className="mx-4 mt-4 flex items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3">
-          <div className="flex items-center gap-2.5">
-            {isOnline ? (
-              <CloudUpload className="h-5 w-5 shrink-0 text-blue-700" />
-            ) : (
-              <WifiOff className="h-5 w-5 shrink-0 text-amber-600" />
-            )}
-            <div>
-              <p className="text-xs font-bold text-slate-900">
-                {pendingCount} scan belum terkirim
-              </p>
-              <p className="text-[11px] text-slate-600">
-                {isOnline
-                  ? 'Ketuk tombol untuk sinkron ke server sekarang.'
-                  : 'Akan otomatis terkirim saat internet kembali.'}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            disabled={!isOnline || isSyncing}
-            onClick={onSyncNow}
-            className="flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-blue-700 px-3 text-xs font-bold text-white transition hover:bg-blue-800 disabled:bg-slate-300"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-            Sinkron
-          </button>
-        </div>
-      )}
 
       {/* Filter Chips */}
       <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pt-4 pb-2">
@@ -125,7 +85,6 @@ export function HistoryScreen({
             ['hadir', `Hadir (${hadirCount})`],
             ['terlambat', `Terlambat (${terlambatCount})`],
             ['leave', `Sakit/Izin (${leaveCount})`],
-            ['pending', `Antrean (${pendingCount})`],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -147,7 +106,7 @@ export function HistoryScreen({
       <div className="mt-2 divide-y divide-slate-200/80 border-y border-slate-200/80 bg-white">
         {filtered.length === 0 ? (
           <div className="px-6 py-12 text-center">
-            <p className="text-sm font-bold text-slate-700">Belum ada data scan</p>
+            <p className="text-sm font-bold text-slate-700">Belum ada data absensi</p>
             <p className="mt-1 text-xs text-slate-500">
               Buka tab Scan untuk mulai memindai kartu QR siswa.
             </p>
@@ -172,23 +131,8 @@ export function HistoryScreen({
                     </p>
                   )}
                 </div>
-                <div className="flex shrink-0 flex-col items-end gap-1.5">
+                <div className="shrink-0">
                   <StatusBadge status={rec.status} size="xs" />
-                  <span
-                    className={`inline-flex items-center gap-1 text-[10px] font-semibold ${
-                      rec.synced ? 'text-emerald-700' : 'text-amber-600'
-                    }`}
-                  >
-                    {rec.synced ? (
-                      <>
-                        <CloudCheck className="h-3 w-3" /> Terkirim
-                      </>
-                    ) : (
-                      <>
-                        <CloudUpload className="h-3 w-3" /> Antrean lokal
-                      </>
-                    )}
-                  </span>
                 </div>
               </div>
             );
@@ -201,7 +145,6 @@ export function HistoryScreen({
         onClose={() => setLeaveOpen(false)}
         students={students}
         todayAttendance={todayAttendance}
-        isOnline={isOnline}
         onSubmit={onRecordLeave}
       />
     </div>

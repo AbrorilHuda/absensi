@@ -5,7 +5,7 @@
 <h1 align="center">Absensi Ainul Huda</h1>
 
 <p align="center">
-  <strong>Aplikasi Absensi Siswa / Santri Berbasis QR Code (Android APK &amp; Web, Offline-First)</strong>
+  <strong>Aplikasi Absensi Siswa / Santri Berbasis QR Code (Android APK &amp; Web)</strong>
 </p>
 
 <p align="center">
@@ -34,17 +34,17 @@
 
 ## Ringkasan
 
-**Absensi Ainul Huda** adalah aplikasi absensi kehadiran siswa/santri berbasis kartu QR yang dirancang ringan untuk perangkat Android entry-level, cepat digunakan di gerbang sekolah (`< 2 detik` per siswa), dan tetap berjalan penuh saat koneksi internet terputus (*offline-first*).
+**Absensi Ainul Huda** adalah aplikasi absensi kehadiran siswa/santri berbasis kartu QR yang dirancang ringan untuk perangkat Android entry-level dan cepat digunakan di gerbang sekolah (`< 2 detik` per siswa).
 
-Siswa cukup menunjukkan kartu QR kepada **Pengawas** tanpa perlu memiliki akun. Data kehadiran divalidasi secara lokal terhadap cache perangkat, disimpan ke antrean offline bila sinyal buruk, lalu disinkronkan otomatis ke **Supabase** saat online kembali.
+Siswa cukup menunjukkan kartu QR kepada **Pengawas** tanpa perlu memiliki akun. Data kehadiran langsung tercatat real-time ke **Supabase**, lengkap dengan pencegahan scan ganda, bunyi notifikasi scanner, dan rekap otomatis. *(Aplikasi saat ini berjalan dalam mode **online** dan membutuhkan koneksi internet.)*
 
 ---
 
 ## Fitur Utama
 
 ### Peran Pengawas
-- **Scan QR Otomatis:** Layar kamera penuh dengan deteksi otomatis (`qr-scanner`), dukungan senter, pindah kamera depan/belakang, scan dari gambar QR, serta umpan balik visual kontras tinggi, bunyi, dan getar.
-- **Offline-First & Anti-Ganda:** Validasi token QR menggunakan cache lokal (`IndexedDB`), mencegah scan ganda dalam satu hari, dan sinkronisasi antrean otomatis saat kembali online.
+- **Scan QR Otomatis:** Layar kamera penuh dengan deteksi otomatis (`qr-scanner`), dukungan senter, pindah kamera depan/belakang, scan dari gambar QR, serta tombol **Suara / Senyap** dengan bunyi scanner nyaring dan getar.
+- **Anti-Ganda Harian:** Mencegah pencatatan ganda pada siswa yang sama di hari yang sama.
 - **Catat Sakit / Izin:** Input keterangan siswa sakit atau izin langsung dari aplikasi pengawas lengkap dengan catatan.
 - **Laporan Siswa Tak Terdata:** Lapor cepat siswa yang kartunya tidak dikenal atau lupa membawa kartu ke antrean Admin.
 - **Navigasi Aman Android:** Penanganan tombol *Back* Android via `@capacitor/app` (tutup modal/sheet → kembali ke tab utama → tekan 2× untuk keluar).
@@ -53,18 +53,19 @@ Siswa cukup menunjukkan kartu QR kepada **Pengawas** tanpa perlu memiliki akun. 
 - **Rekap Harian & Bulanan + Grafik Analitik:**
   - Filter tanggal harian, navigasi bulan sebelumnya, serta rentang tanggal custom.
   - Grafik Donut komposisi kehadiran, grafik perbandingan kehadiran per kelas, serta ranking **Top Siswa Alpha & Terlambat Terbanyak**.
+  - **Aturan Alpha Cerdas:** Hari tanpa aktivitas absensi sama sekali dibiarkan kosong (tidak memicu Alpha otomatis); Alpha otomatis aktif hanya pada hari berjalan yang sudah memiliki absensi dan melewati **Jam Pulang**.
   - Koreksi status absensi manual (*Hadir, Terlambat, Izin, Sakit*) disertai catatan.
-- **Export Laporan Sekolah Lengkap:**
-  - **Excel Multi-Sheet (`.xlsx`):** 3 sheet terstruktur (*Ringkasan & Top Alpha*, *Rekap Per Siswa + Status Pembinaan*, dan *Rekap Per Kelas*).
-  - **Laporan Resmi PDF + Grafik:** Siap cetak berkop logo lembaga, grafik, tabel lengkap, dan kolom tanda tangan.
+- **Export Laporan Sekolah Lengkap (Bekerja di Web & Android APK):**
+  - **Excel Multi-Sheet Ber-Styling (`.xlsx` via ExcelJS):** 3 sheet rapi (*Ringkasan & Top Alpha*, *Rekap Per Siswa + Status Pembinaan*, dan *Rekap Per Kelas*) lengkap dengan kop biru resmi, kartu KPI berwarna, zebra striping, pewarnaan status/Alpha, grafik bar visual, freeze header, dan AutoFilter.
+  - **Laporan Resmi PDF + Grafik (`jsPDF`):** Siap simpan/bagikan/cetak di HP Android berkop logo lembaga, grafik vektor kelas & Top Alpha, tabel multi-halaman, dan kolom tanda tangan.
   - **CSV Ringan (`.csv`).**
 - **Manajemen Siswa & Cetak Kartu QR A4 Siap Gunting:**
   - Tambah, ubah status aktif/nonaktif, dan regenerasi token QR acak bila kartu hilang.
   - Import massal siswa dari **Excel / CSV** (`nis`, `name`, `class_name`) dengan pratinjau validasi sebelum disimpan.
-  - Cetak kartu ID QR massal ke **kertas A4** (`9 kartu/A4` vertikal atau `8 kartu/A4` horizontal) lengkap dengan garis putus-putus & tanda gunting sudut.
+  - Generate **PDF Kartu ID QR A4** (`9 kartu/A4` vertikal atau `8 kartu/A4` horizontal) lengkap dengan logo lembaga dan garis putus-putus siap gunting.
 - **Pengaturan Sekolah:**
-  - Nama lembaga dan jam batas terlambat format **24 jam (WIB)**.
-  - Kalender **Hari Efektif Sekolah** (generator otomatis 1 bulan dengan dukungan **Libur Jum'at** maupun **Libur Minggu**).
+  - Nama lembaga, **Batas Terlambat**, dan **Jam Pulang** dalam format **24 jam (WIB)**.
+  - Kalender **Hari Efektif Sekolah** (default otomatis **Libur Jum'at**, mendukung pengecualian hari libur nasional & generator bulanan).
   - Manajemen akun pengawas langsung dari aplikasi.
 
 ---
@@ -74,11 +75,10 @@ Siswa cukup menunjukkan kartu QR kepada **Pengawas** tanpa perlu memiliki akun. 
 | Lapisan | Teknologi |
 |---|---|
 | UI & Framework | React 19, TypeScript, Vite 8, Tailwind CSS v4, Lucide Icons |
-| Pembungkus Android | Capacitor 9 (`@capacitor/android`, `@capacitor/app`, `@capacitor/preferences`) |
+| Pembungkus Android | Capacitor 9 (`@capacitor/android`, `@capacitor/app`, `@capacitor/preferences`, plugin native `FileExportPlugin`) |
 | QR Scanner & Generator | `qr-scanner`, `qrcode` |
-| Penyimpanan Offline | IndexedDB (`idb`) |
 | Backend & Database | Supabase (PostgreSQL, Auth, Row Level Security, RPC) |
-| Import / Export Excel | SheetJS (`xlsx`) |
+| Export PDF & Excel | `jsPDF`, `ExcelJS`, SheetJS (`xlsx` untuk import) |
 | CI/CD Build APK | GitHub Actions (cloud build tanpa Android Studio lokal) |
 
 ---
@@ -126,7 +126,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-public-key-here
 
 ### 4. Sesuaikan Identitas Lembaga (Opsional)
 
-- Ganti logo lembaga di `public/logo.png`.
+- Ganti logo lembaga di `public/logo.png` (untuk mengganti ikon launcher Android, jalankan `@capacitor/assets generate --android`).
 - Ubah `appId` dan `appName` di [`capacitor.config.ts`](capacitor.config.ts) agar unik untuk lembaga Anda.
 - Jalankan server pengembangan lokal:
   ```bash

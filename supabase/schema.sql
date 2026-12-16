@@ -214,13 +214,17 @@ language sql stable security invoker as $$
       end as alpha_cutoff_date
     from cfg
   ),
+  active_days as (
+    select distinct a.date
+    from attendance a
+    cross join bounds b
+    left join school_days sd on sd.date = a.date
+    where a.date between p_from and b.alpha_cutoff_date
+      and b.alpha_cutoff_date >= p_from
+      and coalesce(sd.is_effective, extract(isodow from a.date) <> 5)
+  ),
   eff as (
-    select count(*)::int as n
-    from bounds b
-    cross join lateral generate_series(p_from, b.alpha_cutoff_date, interval '1 day') as gs(d)
-    left join school_days sd on sd.date = gs.d::date
-    where b.alpha_cutoff_date >= p_from
-      and coalesce(sd.is_effective, extract(isodow from gs.d) <> 5)
+    select count(*)::int as n from active_days
   )
   select
     s.id, s.nis, s.name, s.class_name,
@@ -228,7 +232,7 @@ language sql stable security invoker as $$
     count(a.id) filter (where a.status = 'terlambat')::int,
     count(a.id) filter (where a.status = 'izin')::int,
     count(a.id) filter (where a.status = 'sakit')::int,
-    greatest((select n from eff) - count(a.id) filter (where a.date <= (select alpha_cutoff_date from bounds))::int, 0),
+    greatest((select n from eff) - count(a.id) filter (where a.date in (select date from active_days))::int, 0),
     (select n from eff),
     case when (select n from eff) = 0 then 0
          else round(100.0 * count(a.id) filter (where a.status in ('hadir','terlambat'))

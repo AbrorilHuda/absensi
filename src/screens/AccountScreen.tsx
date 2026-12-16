@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import {
   CheckCircle2,
-  Database,
   LogOut,
   RefreshCw,
   Shield,
+  Users,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -13,36 +13,30 @@ import type { StaffProfile } from '../types';
 interface AccountScreenProps {
   user: StaffProfile;
   schoolName: string;
-  cachedStudentsCount: number;
-  pendingCount: number;
+  activeStudentsCount: number;
   isOnline: boolean;
-  isSyncing: boolean;
-  onRefreshCache: () => Promise<void>;
-  onSyncNow: () => void;
+  onRefreshData: () => Promise<void>;
   onLogout: () => void;
 }
 
 export function AccountScreen({
   user,
   schoolName,
-  cachedStudentsCount,
-  pendingCount,
+  activeStudentsCount,
   isOnline,
-  isSyncing,
-  onRefreshCache,
-  onSyncNow,
+  onRefreshData,
   onLogout,
 }: AccountScreenProps) {
   const [refreshing, setRefreshing] = useState(false);
-  const [cacheRefreshed, setCacheRefreshed] = useState(false);
+  const [refreshed, setRefreshed] = useState(false);
 
-  async function handleRefreshCache() {
+  async function handleRefresh() {
     if (!isOnline) return;
     setRefreshing(true);
-    await onRefreshCache();
+    await onRefreshData();
     setRefreshing(false);
-    setCacheRefreshed(true);
-    window.setTimeout(() => setCacheRefreshed(false), 2400);
+    setRefreshed(true);
+    window.setTimeout(() => setRefreshed(false), 2400);
   }
 
   return (
@@ -70,74 +64,49 @@ export function AccountScreen({
       </div>
 
       <div className="space-y-4 px-4 pt-5">
-        {/* Offline Storage & Sync Status */}
+        {/* Connection & Data Status */}
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-sm font-bold text-slate-900">
-              Perangkat &amp; Sinkronisasi
+              Status Koneksi &amp; Data
             </h2>
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                isOnline
-                  ? 'bg-emerald-50 text-emerald-700'
-                  : 'bg-amber-50 text-amber-700'
+                isOnline ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'
               }`}
             >
               {isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-              {isOnline ? 'Online' : 'Offline'}
+              {isOnline ? 'Online' : 'Tidak ada internet'}
             </span>
           </div>
 
-          <div className="mt-3.5 space-y-2.5 text-xs">
-            <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5">
-              <span className="flex items-center gap-2 font-medium text-slate-600">
-                <Database className="h-4 w-4 text-blue-600" />
-                Cache siswa lokal (IndexedDB)
-              </span>
-              <span className="font-bold text-slate-900 tabular-nums">
-                {cachedStudentsCount} siswa
-              </span>
-            </div>
-            <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5">
-              <span className="font-medium text-slate-600">Antrean belum terkirim</span>
-              <span
-                className={`font-bold tabular-nums ${
-                  pendingCount > 0 ? 'text-amber-700' : 'text-emerald-700'
-                }`}
-              >
-                {pendingCount} data
-              </span>
-            </div>
+          <div className="mt-3.5 flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs">
+            <span className="flex items-center gap-2 font-medium text-slate-600">
+              <Users className="h-4 w-4 text-blue-600" />
+              Total siswa aktif terdaftar
+            </span>
+            <span className="font-bold text-slate-900 tabular-nums">
+              {activeStudentsCount} siswa
+            </span>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              disabled={!isOnline || refreshing}
-              onClick={handleRefreshCache}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 transition hover:bg-slate-50 disabled:opacity-50"
-            >
-              {cacheRefreshed ? (
-                <>
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Tersinkron
-                </>
-              ) : (
-                <>
-                  <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-                  Segarkan Cache
-                </>
-              )}
-            </button>
-            <button
-              type="button"
-              disabled={!isOnline || pendingCount === 0 || isSyncing}
-              onClick={onSyncNow}
-              className="flex h-11 items-center justify-center gap-1.5 rounded-xl bg-blue-700 text-xs font-bold text-white transition hover:bg-blue-800 disabled:bg-slate-200 disabled:text-slate-500"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-              Sinkron ({pendingCount})
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={!isOnline || refreshing}
+            onClick={() => void handleRefresh()}
+            className="mt-3.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-800 transition hover:bg-slate-50 disabled:opacity-50"
+          >
+            {refreshed ? (
+              <>
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Data Terbaru Dimuat
+              </>
+            ) : (
+              <>
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                Segarkan Data Siswa
+              </>
+            )}
+          </button>
         </div>
 
         {/* App Info */}

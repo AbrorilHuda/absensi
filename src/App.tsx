@@ -16,21 +16,22 @@ import {
   supabaseBulkUpsertSchoolDays,
   supabaseCorrectAttendance,
   supabaseCreatePengawas,
+  supabaseCreateReport,
+  supabaseDeleteStaff,
   supabaseFetchAttendanceByDate,
   supabaseFetchInitialData,
   supabaseFetchPeriodRecap,
+  supabaseRecordAttendance,
   supabaseResolveReport,
   supabaseRestoreSession,
   supabaseSignIn,
   supabaseSignOut,
-  supabaseSyncQueues,
   supabaseToggleSchoolDay,
   supabaseToggleStaffActive,
   supabaseUpdateSettings,
   supabaseUpdateStudent,
   supabaseUpsertStudents,
 } from './lib/dataService';
-import { enqueueAttendance, enqueueReport } from './lib/offlineDb';
 import { closeTopSheet } from './utils/backHandler';
 import { formatTimeWIB, isLateNowWIB, todayWIB } from './utils/time';
 import { AccountScreen } from './screens/AccountScreen';
@@ -88,9 +89,8 @@ export function App() {
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
-  const [isSyncing, setIsSyncing] = useState(false);
 
-  // Domain state (populated exclusively from Supabase + IndexedDB offline cache)
+  // Domain state (online Supabase)
   const [currentUser, setCurrentUser] = useState<StaffProfile | null>(null);
   const [settings, setSettings] = useState<SchoolSettings>(DEFAULT_SETTINGS);
   const [staff, setStaff] = useState<StaffProfile[]>([]);
@@ -193,17 +193,9 @@ export function App() {
     };
   }, [booting, loadSupabaseData]);
 
-  // Listen to browser online/offline events & auto-sync on reconnect
+  // Listen to browser online/offline events
   useEffect(() => {
-    const onOnline = () => {
-      setIsOnline(true);
-      void supabaseSyncQueues().then(({ error }) => {
-        if (!error) {
-          setAttendance((prev) => prev.map((a) => ({ ...a, synced: true })));
-          setReports((prev) => prev.map((r) => ({ ...r, synced: true })));
-        }
-      });
-    };
+    const onOnline = () => setIsOnline(true);
     const onOffline = () => setIsOnline(false);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
@@ -257,31 +249,10 @@ export function App() {
       .sort((a, b) => b.scanned_at.localeCompare(a.scanned_at));
   }, [todayAttendance, currentUser]);
 
-  const pendingCount = useMemo(
-    () =>
-      attendance.filter((a) => !a.synced).length +
-      reports.filter((r) => !r.synced).length,
-    [attendance, reports]
-  );
-
   const openReportCount = useMemo(
     () => reports.filter((r) => !r.resolved).length,
     [reports]
   );
-
-  const handleSyncNow = useCallback(async () => {
-    if (!isOnline || pendingCount === 0) return;
-    setIsSyncing(true);
-    const { error } = await supabaseSyncQueues();
-    if (error) {
-      showError(`Gagal sinkron Supabase: ${error}`);
-      setIsSyncing(false);
-      return;
-    }
-    setAttendance((prev) => prev.map((a) => ({ ...a, synced: true })));
-    setReports((prev) => prev.map((r) => ({ ...r, synced: true })));
-    setIsSyncing(false);
-  }, [isOnline, pendingCount]);
 
   function handleScanToken(rawValue: string): ScanFeedback {
     const token = rawValue.trim();
@@ -317,21 +288,14 @@ export function App() {
       source: 'scan',
       scanned_by: currentUser?.id ?? '',
       scanned_by_name: currentUser?.name ?? 'Pengawas',
-      synced: false,
     };
 
     setAttendance((prev) => [newRecord, ...prev]);
 
-    void enqueueAttendance(newRecord).then(async () => {
-      if (isOnline) {
-        const { error } = await supabaseSyncQueues();
-        if (!error) {
-          setAttendance((prev) =>
-            prev.map((a) => (a.id === newRecord.id ? { ...a, synced: true } : a))
-          );
-        } else {
-          showError(`Disimpan lokal (sync tertunda: ${error})`);
-        }
+    void supabaseRecordAttendance(newRecord).then(({ error }) => {
+      if (error) {
+        showError(`Gagal menyimpan scan ke server: ${error}`);
+        setAttendance((prev) => prev.filter((a) => a.id !== newRecord.id));
       }
     });
 
@@ -340,7 +304,6 @@ export function App() {
       student,
       status,
       time: formatTimeWIB(nowIso),
-      offline: !isOnline,
     };
   }
 
@@ -356,7 +319,6 @@ export function App() {
       note,
       scanned_by: currentUser.id,
       scanned_by_name: currentUser.name,
-      synced: false,
     };
 
     setAttendance((prev) => [
@@ -364,16 +326,10 @@ export function App() {
       ...prev.filter((a) => !(a.student_id === studentId && a.date === today)),
     ]);
 
-    void enqueueAttendance(newRecord).then(async () => {
-      if (isOnline) {
-        const { error } = await supabaseSyncQueues();
-        if (!error) {
-          setAttendance((prev) =>
-            prev.map((a) => (a.id === newRecord.id ? { ...a, synced: true } : a))
-          );
-        } else {
-          showError(`Disimpan lokal (sync tertunda: ${error})`);
-        }
+    void supabaseRecordAttendance(newRecord).then(({ error }) => {
+      if (error) {
+        showError(`Gagal menyimpan ${status}: ${error}`);
+        setAttendance((prev) => prev.filter((a) => a.id !== newRecord.id));
       }
     });
   }
@@ -388,18 +344,13 @@ export function App() {
       scanned_by_name: currentUser.name,
       scanned_at: new Date().toISOString(),
       resolved: false,
-      synced: false,
     };
     setReports((prev) => [newReport, ...prev]);
 
-    void enqueueReport(newReport).then(async () => {
-      if (isOnline) {
-        const { error } = await supabaseSyncQueues();
-        if (!error) {
-          setReports((prev) =>
-            prev.map((r) => (r.id === newReport.id ? { ...r, synced: true } : r))
-          );
-        }
+    void supabaseCreateReport(newReport).then(({ error }) => {
+      if (error) {
+        showError(`Gagal mengirim laporan: ${error}`);
+        setReports((prev) => prev.filter((r) => r.id !== newReport.id));
       }
     });
   }
@@ -434,7 +385,6 @@ export function App() {
           note,
           scanned_by: currentUser.id,
           scanned_by_name: currentUser.name,
-          synced: true,
         },
         ...prev,
       ];
@@ -577,6 +527,16 @@ export function App() {
     return null;
   }
 
+  async function handleDeleteStaff(id: string): Promise<string | null> {
+    const { error } = await supabaseDeleteStaff(id);
+    if (error) {
+      showError(`Gagal menghapus pengawas: ${error}`);
+      return error;
+    }
+    setStaff((prev) => prev.filter((p) => p.id !== id));
+    return null;
+  }
+
   async function handleCreatePengawas(
     name: string,
     email: string,
@@ -641,10 +601,7 @@ export function App() {
                   students={students}
                   todayAttendance={todayAttendance}
                   isOnline={isOnline}
-                  pendingCount={pendingCount}
                   todayScanCount={myScans.length}
-                  isSyncing={isSyncing}
-                  onSyncNow={handleSyncNow}
                   onScanToken={handleScanToken}
                   onRecordLeave={handleRecordLeave}
                   onSubmitReport={handleSubmitReport}
@@ -656,9 +613,6 @@ export function App() {
                   records={myScans}
                   todayAttendance={todayAttendance}
                   students={students}
-                  isOnline={isOnline}
-                  isSyncing={isSyncing}
-                  onSyncNow={handleSyncNow}
                   onRecordLeave={handleRecordLeave}
                 />
               )}
@@ -667,14 +621,11 @@ export function App() {
                 <AccountScreen
                   user={currentUser}
                   schoolName={settings.school_name}
-                  cachedStudentsCount={students.filter((s) => s.is_active).length}
-                  pendingCount={pendingCount}
+                  activeStudentsCount={students.filter((s) => s.is_active).length}
                   isOnline={isOnline}
-                  isSyncing={isSyncing}
-                  onRefreshCache={async () => {
+                  onRefreshData={async () => {
                     await loadSupabaseData(currentUser);
                   }}
-                  onSyncNow={handleSyncNow}
                   onLogout={handleLogout}
                 />
               )}
@@ -703,10 +654,7 @@ export function App() {
                   students={students}
                   todayAttendance={todayAttendance}
                   isOnline={isOnline}
-                  pendingCount={pendingCount}
                   todayScanCount={todayAttendance.length}
-                  isSyncing={isSyncing}
-                  onSyncNow={handleSyncNow}
                   onScanToken={handleScanToken}
                   onRecordLeave={handleRecordLeave}
                   onSubmitReport={handleSubmitReport}
@@ -790,6 +738,7 @@ export function App() {
                       ({ error }) => error && showError(error)
                     );
                   }}
+                  onDeleteStaff={handleDeleteStaff}
                   onCreatePengawas={handleCreatePengawas}
                   onLogout={handleLogout}
                 />
@@ -803,32 +752,25 @@ export function App() {
           <nav className="no-print safe-bottom grid min-h-[66px] shrink-0 grid-cols-3 border-t border-slate-200/90 bg-white px-3 pt-1 pb-1.5">
             {(
               [
-                ['scan', 'Scan QR', QrCode, 0],
-                ['history', 'Riwayat', History, pendingCount],
-                ['account', 'Akun', User, 0],
+                ['scan', 'Scan QR', QrCode],
+                ['history', 'Riwayat', History],
+                ['account', 'Akun', User],
               ] as const
-            ).map(([key, label, Icon, badge]) => {
+            ).map(([key, label, Icon]) => {
               const active = pengawasTab === key;
               return (
                 <button
                   key={key}
                   type="button"
                   onClick={() => setPengawasTab(key)}
-                  className={`flex flex-col items-center justify-center gap-0.5 transition ${
-                    active ? 'text-blue-700' : 'text-slate-500 hover:text-slate-800'
-                  }`}
+                  className={`flex flex-col items-center justify-center gap-0.5 transition ${active ? 'text-blue-700' : 'text-slate-500 hover:text-slate-800'
+                    }`}
                 >
                   <div
-                    className={`relative flex h-8 w-12 items-center justify-center rounded-full transition ${
-                      active ? 'bg-blue-50' : ''
-                    }`}
+                    className={`relative flex h-8 w-12 items-center justify-center rounded-full transition ${active ? 'bg-blue-50' : ''
+                      }`}
                   >
                     <Icon className="h-5 w-5" strokeWidth={active ? 2.4 : 2} />
-                    {badge > 0 && (
-                      <span className="absolute -top-0.5 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-extrabold text-slate-950">
-                        {badge}
-                      </span>
-                    )}
                   </div>
                   <span className="text-[11px] font-bold">{label}</span>
                 </button>
@@ -855,14 +797,12 @@ export function App() {
                   key={key}
                   type="button"
                   onClick={() => setAdminTab(key)}
-                  className={`flex flex-col items-center justify-center gap-0.5 transition ${
-                    active ? 'text-blue-700' : 'text-slate-500 hover:text-slate-800'
-                  }`}
+                  className={`flex flex-col items-center justify-center gap-0.5 transition ${active ? 'text-blue-700' : 'text-slate-500 hover:text-slate-800'
+                    }`}
                 >
                   <div
-                    className={`relative flex h-8 w-11 items-center justify-center rounded-full transition ${
-                      active ? 'bg-blue-50' : ''
-                    }`}
+                    className={`relative flex h-8 w-11 items-center justify-center rounded-full transition ${active ? 'bg-blue-50' : ''
+                      }`}
                   >
                     <Icon className="h-5 w-5" strokeWidth={active ? 2.4 : 2} />
                     {badge > 0 && (

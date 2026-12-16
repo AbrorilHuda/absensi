@@ -8,6 +8,7 @@ import {
   LogOut,
   Plus,
   Sparkles,
+  Trash2,
   Users,
   Wifi,
   WifiOff,
@@ -26,6 +27,7 @@ interface SettingsScreenProps {
   onAddSingleSchoolDay: (date: string, isEffective: boolean, note?: string) => Promise<string | null>;
   onGenerateMonthSchoolDays: (yearMonth: string, holidayDow: 5 | 0) => Promise<string | null>;
   onToggleStaffActive: (id: string) => void;
+  onDeleteStaff: (id: string) => Promise<string | null>;
   onCreatePengawas: (name: string, email: string, password: string) => Promise<string | null>;
   onLogout: () => void;
 }
@@ -40,6 +42,7 @@ export function SettingsScreen({
   onAddSingleSchoolDay,
   onGenerateMonthSchoolDays,
   onToggleStaffActive,
+  onDeleteStaff,
   onCreatePengawas,
   onLogout,
 }: SettingsScreenProps) {
@@ -66,8 +69,10 @@ export function SettingsScreen({
   const [dayNote, setDayNote] = useState('');
   const [dayLoading, setDayLoading] = useState(false);
 
-  // Add Pengawas Sheet
+  // Add / Delete Pengawas Sheet
   const [addStaffOpen, setAddStaffOpen] = useState(false);
+  const [deletingStaff, setDeletingStaff] = useState<StaffProfile | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
   const [staffName, setStaffName] = useState('');
   const [staffEmail, setStaffEmail] = useState('');
   const [staffPass, setStaffPass] = useState('');
@@ -135,6 +140,18 @@ export function SettingsScreen({
     setStaffPass('');
     setAddStaffOpen(false);
     showToast('Akun pengawas baru berhasil dibuat dan langsung aktif.');
+  }
+
+  async function handleConfirmDeleteStaff() {
+    if (!deletingStaff) return;
+    setDeleteLoading(true);
+    const err = await onDeleteStaff(deletingStaff.id);
+    setDeleteLoading(false);
+    if (!err) {
+      const removedName = deletingStaff.name;
+      setDeletingStaff(null);
+      showToast(`Akun pengawas ${removedName} berhasil dihapus.`);
+    }
   }
 
   return (
@@ -370,17 +387,27 @@ export function SettingsScreen({
                     <p className="truncate text-xs font-bold text-slate-900">{p.name}</p>
                     {p.email && <p className="truncate text-[11px] text-slate-500">{p.email}</p>}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onToggleStaffActive(p.id)}
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
-                      p.is_active
-                        ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                        : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
-                    }`}
-                  >
-                    {p.is_active ? 'Aktif' : 'Nonaktif'}
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onToggleStaffActive(p.id)}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                        p.is_active
+                          ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                          : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                      }`}
+                    >
+                      {p.is_active ? 'Aktif' : 'Nonaktif'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeletingStaff(p)}
+                      aria-label={`Hapus ${p.name}`}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-red-50 text-red-600 transition hover:bg-red-100 active:scale-95"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))
             )}
@@ -533,6 +560,44 @@ export function SettingsScreen({
             Simpan Tanggal
           </button>
         </div>
+      </BottomSheet>
+
+      {/* Sheet: Konfirmasi Hapus Pengawas */}
+      <BottomSheet
+        open={Boolean(deletingStaff)}
+        onClose={() => !deleteLoading && setDeletingStaff(null)}
+        title="Hapus Akun Pengawas?"
+        subtitle="Akses pengawas ini akan langsung dicabut dari aplikasi."
+      >
+        {deletingStaff && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-900">
+              <p className="font-bold">{deletingStaff.name}</p>
+              <p className="mt-1 leading-relaxed text-red-800">
+                Pengawas tidak akan bisa login lagi. Riwayat scan absensi yang pernah dicatat tetap tersimpan aman di database.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={deleteLoading}
+                onClick={() => setDeletingStaff(null)}
+                className="flex h-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deleteLoading}
+                onClick={() => void handleConfirmDeleteStaff()}
+                className="flex h-11 items-center justify-center gap-1.5 rounded-xl bg-red-600 text-xs font-bold text-white hover:bg-red-700 disabled:bg-red-300"
+              >
+                {deleteLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Ya, Hapus
+              </button>
+            </div>
+          </div>
+        )}
       </BottomSheet>
 
       {/* Sheet: Tambah Akun Pengawas */}

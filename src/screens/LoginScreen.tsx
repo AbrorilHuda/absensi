@@ -56,7 +56,7 @@ export function LoginScreen({ schoolName, onSupabaseLogin }: LoginScreenProps) {
             </div>
           </div>
           <p className="relative mt-4 text-xs leading-relaxed text-blue-100/90">
-            Scan cepat kartu QR siswa, tetap jalan saat offline, dan rekap kehadiran otomatis.
+            Scan cepat kartu QR siswa, pencatatan hadir/terlambat/sakit/izin, dan rekap otomatis.
           </p>
         </div>
 
